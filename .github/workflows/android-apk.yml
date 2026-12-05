@@ -38,6 +38,9 @@ jobs:
           packages: platform-tools platforms;android-36 platforms;android-37.1 build-tools;36.0.0
 
       - name: Build the debug APK
+        env:
+          ORG_GRADLE_PROJECT_rdxRootfsGitHubRepo: ${{ vars.RDX_ROOTFS_GITHUB_REPO }}
+          ORG_GRADLE_PROJECT_rdxRootfsHuggingFaceDataset: ${{ vars.RDX_ROOTFS_HUGGING_FACE_DATASET }}
         run: bash ./gradlew :app:assembleDebug --no-daemon --console=plain
 
       - name: Verify the APK signature
@@ -45,6 +48,9 @@ jobs:
           apk=app/build/outputs/apk/debug/RDX-IDE-debug.apk
           test -s "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk")"
+          grep -F "package: name='ai.rdx.ide'" <<< "$badging"
+          grep -Fx "application-label:'RDX IDE'" <<< "$badging"
 
       - name: Upload the APK
         uses: actions/upload-artifact@v4

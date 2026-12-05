@@ -171,6 +171,17 @@ android {
         ndk { abiFilters += if (isX86) listOf("x86_64") else listOf("arm64-v8a", "armeabi-v7a") }
         // "arm64" or "x86_64": picks the glibc loader and the bundled glibc at run time
         buildConfigField("String", "TARGET_ABI", "\"$targetAbi\"")
+        for ((property, configName) in listOf(
+            "rdxRootfsGitHubRepo" to "RDX_ROOTFS_GITHUB_REPO",
+            "rdxRootfsHuggingFaceDataset" to "RDX_ROOTFS_HUGGING_FACE_DATASET"
+        )) {
+            val repository = providers.gradleProperty(property).orNull.orEmpty().trim()
+            require(repository.isEmpty() || Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+").matches(repository)) {
+                "$property must be an owner/repository name"
+            }
+            buildConfigField("String", configName, "\"$repository\"")
+        }
+
         // "", "-chroot" or "-x86_64": the release file the in-app updater downloads (AntiGem-v<version><suffix>.apk)
         buildConfigField("String", "APK_SUFFIX", "\"$apkSuffix\"")
         // the Network Interceptor engine this APK downloads (NetcapManager checks the SHA-256)

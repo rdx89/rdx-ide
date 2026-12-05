@@ -9149,7 +9149,7 @@ private fun AboutSubScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = L.settings.dialog.antigravityMobileHubAiPairProgrammer,
+                    text = "Rahul Pipliwal",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

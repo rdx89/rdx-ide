@@ -76,7 +76,6 @@ object LocalEnvironmentManager {
     private val IS_X86_64: Boolean = ai.antigem.BuildConfig.TARGET_ABI == "x86_64"
     const val HARDCODED_ROOTFS_TAG = "rootfs-v2"
     val HARDCODED_ROOTFS_ASSET: String = if (IS_X86_64) "bootrapz_x86_64_2026-11-20.zip" else "bootrapz_2026-11-19.zip"
-    val HARDCODED_ROOTFS_URL: String = "https://github.com/Santoshkurmi/antigem/releases/download/$HARDCODED_ROOTFS_TAG/$HARDCODED_ROOTFS_ASSET"
     val HARDCODED_ROOTFS_SIZE_BYTES: Long = if (IS_X86_64) 419_473_812L else 400_054_861L
     /**
      * sha256 of [HARDCODED_ROOTFS_ASSET] (GitHub's digest of the release asset; the Hugging Face copy is the same file).
@@ -87,19 +86,29 @@ object LocalEnvironmentManager {
         else "1fbf9c908375184a8c33c1ea6defbe9f74291488efee74f2760a08604a6f354b"
     /** The download size the installers show for "Full environment". */
     val ROOTFS_SIZE_LABEL: String = if (IS_X86_64) "~400 MB" else "~350 MB"
-    /** The mirrors that host this CPU's rootfs: the x86_64 one is only on GitHub. */
-    val ROOTFS_MIRRORS: List<RootfsMirror> = if (IS_X86_64) listOf(RootfsMirror.GITHUB) else RootfsMirror.values().toList()
-    const val HUGGINGFACE_ROOTFS_URL = "https://huggingface.co/datasets/santoshkurmi/rootfs-v2/resolve/main/bootrapz_2026-11-19.zip"
-    // pages where the user can download the same zip by hand (then install it with "From a ZIP file")
-    const val GITHUB_ROOTFS_PAGE = "https://github.com/Santoshkurmi/antigem/releases/tag/rootfs-v2"
-    const val HUGGINGFACE_ROOTFS_PAGE = "https://huggingface.co/datasets/santoshkurmi/rootfs-v2/tree/main"
+    private val githubRepo = ai.antigem.BuildConfig.RDX_ROOTFS_GITHUB_REPO
+    private val huggingFaceDataset = ai.antigem.BuildConfig.RDX_ROOTFS_HUGGING_FACE_DATASET
+    val ROOTFS_MIRRORS: List<RootfsMirror> = buildList {
+        if (githubRepo.isNotBlank()) add(RootfsMirror.GITHUB)
+        if (huggingFaceDataset.isNotBlank() && !IS_X86_64) add(RootfsMirror.HUGGING_FACE)
+    }
 
-    // a mirror without this CPU's rootfs (Hugging Face on x86_64) falls back to GitHub
-    private fun useHuggingFace(mirror: RootfsMirror) = mirror == RootfsMirror.HUGGING_FACE && mirror in ROOTFS_MIRRORS
+    private fun rootfsUrl(mirror: RootfsMirror): String = when (mirror) {
+        RootfsMirror.GITHUB -> "https://github.com/$githubRepo/releases/download/$HARDCODED_ROOTFS_TAG/$HARDCODED_ROOTFS_ASSET"
+        RootfsMirror.HUGGING_FACE -> "https://huggingface.co/datasets/$huggingFaceDataset/resolve/main/$HARDCODED_ROOTFS_ASSET"
+    }
 
-    fun rootfsUrl(mirror: RootfsMirror): String = if (useHuggingFace(mirror)) HUGGINGFACE_ROOTFS_URL else HARDCODED_ROOTFS_URL
+    fun rootfsPage(mirror: RootfsMirror): String = when (mirror) {
+        RootfsMirror.GITHUB -> "https://github.com/$githubRepo/releases/tag/$HARDCODED_ROOTFS_TAG"
+        RootfsMirror.HUGGING_FACE -> "https://huggingface.co/datasets/$huggingFaceDataset/tree/main"
+    }
 
-    fun rootfsPage(mirror: RootfsMirror): String = if (useHuggingFace(mirror)) HUGGINGFACE_ROOTFS_PAGE else GITHUB_ROOTFS_PAGE
+    private fun unavailableRootfs() {
+        _installerState.value = LocalInstallerState.Error(
+            errorMessage = L.local.environmentManager.rdxRootfsUnavailable,
+            canRetry = false
+        )
+    }
 
     private const val NOTIFICATION_CHANNEL_ID = "antigem_bootstrap_install"
     private const val NOTIFICATION_ID = 4096
@@ -739,8 +748,12 @@ object LocalEnvironmentManager {
     }
 
     suspend fun discoverBootstrapPackage(context: Context): DiscoveredPackageInfo? = withContext(Dispatchers.IO) {
+        val mirror = ROOTFS_MIRRORS.firstOrNull() ?: run {
+            unavailableRootfs()
+            return@withContext null
+        }
         val info = DiscoveredPackageInfo(
-            url = HARDCODED_ROOTFS_URL,
+            url = rootfsUrl(mirror),
             releaseTag = HARDCODED_ROOTFS_TAG,
             assetName = HARDCODED_ROOTFS_ASSET,
             arch = getBootstrapArch(),
@@ -903,10 +916,14 @@ object LocalEnvironmentManager {
 
             when (source) {
                 is BootstrapSource.Auto -> {
-                    val targetUrl = rootfsUrl(source.mirror)
-                    val targetAsset = "$HARDCODED_ROOTFS_ASSET · ${source.mirror.label}"
+                    val mirror = source.mirror.takeIf { it in ROOTFS_MIRRORS } ?: ROOTFS_MIRRORS.firstOrNull() ?: run {
+                        unavailableRootfs()
+                        return@withContext false
+                    }
+                    val targetUrl = rootfsUrl(mirror)
+                    val targetAsset = "$HARDCODED_ROOTFS_ASSET · ${mirror.label}"
                     val targetSizeBytes = HARDCODED_ROOTFS_SIZE_BYTES
-                    val titlePrefix = "AntiGem Rootfs (${source.mirror.label})"
+                    val titlePrefix = "RDX IDE Rootfs (${mirror.label})"
 
                     _installerState.value = LocalInstallerState.Downloading(
                         bytesDownloaded = 0L,
@@ -1189,7 +1206,7 @@ object LocalEnvironmentManager {
                             }
                             finalDownloadedSize = tempZipFile.length()
                             // AntiGem's own rootfs through this path gets the same pinned check as Auto
-                            if (customUrl == HARDCODED_ROOTFS_URL || customUrl == HUGGINGFACE_ROOTFS_URL) {
+                            if (ROOTFS_MIRRORS.any { customUrl == rootfsUrl(it) }) {
                                 val gotSha = sha256.digest().joinToString("") { "%02x".format(it) }
                                 if (!gotSha.equals(HARDCODED_ROOTFS_SHA256, ignoreCase = true)) {
                                     Log.w(TAG, "Rootfs sha256 mismatch from $customUrl: $gotSha")
