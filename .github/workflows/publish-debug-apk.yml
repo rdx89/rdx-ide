@@ -1,0 +1,30 @@
+name: Attach verified RDX IDE APK to GitHub release
+
+on:
+  push:
+    branches: [rdx-ide-apk-publish]
+    paths: [.github/workflows/publish-debug-apk.yml]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the signature-verified APK
+        uses: actions/download-artifact@v4
+        with:
+          name: RDX-IDE-debug
+          github-token: ${{ github.token }}
+          run-id: '47486049867'
+
+      - name: Publish the release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload debug-47486049867 RDX-IDE-debug.apk --clobber
+          gh release edit debug-47486049867 --draft=false
