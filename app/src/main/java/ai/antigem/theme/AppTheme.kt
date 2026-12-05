@@ -320,8 +320,9 @@ object ThemeTokens {
 
 /** The themes that come with the app. */
 object BuiltInThemes {
-    const val LIGHT_DEFAULT = "antigem_light"
-    const val DARK_DEFAULT = "discord"
+    const val LIGHT_DEFAULT = "rdx_glass_light"
+    private const val PORCELAIN = "antigem_light"
+    const val DARK_DEFAULT = "rdx_glass_dark"
     /** The original AntiGem dark look (no longer the default; the id stays so a saved choice still finds it). */
     private const val ANTIGEM_DARK = "antigem_dark"
 
@@ -333,7 +334,7 @@ object BuiltInThemes {
 
     /** The original AntiGem look, exactly as before themes existed (other Material slots stay at Material's defaults). */
     private fun antigem(dark: Boolean) = AppTheme(
-        id = if (dark) ANTIGEM_DARK else LIGHT_DEFAULT,
+        id = if (dark) ANTIGEM_DARK else PORCELAIN,
         name = if (dark) L.theme.appTheme.amberNight else L.theme.appTheme.porcelain,
         dark = dark, builtIn = true,
         about = if (dark) L.theme.appTheme.antigemsOriginalWarmDarkLookWith else L.theme.appTheme.antigemsOriginalCleanLightLookWith,
@@ -457,6 +458,10 @@ object BuiltInThemes {
         listOf(
             // light, best first: the first is the default and the first RECOMMENDED_COUNT are marked as recommended. The
             // themes with a wallpaper come right after the default (TEST)
+            seeded(LIGHT_DEFAULT, L.theme.appTheme.rdxGlassLight, L.theme.appTheme.rdxGlassLightDescription, false,
+                0xFFF4F7FF, 0xFFF6F8FF, 0xFFFFFFFF, 0xFFE1E9FA, 0xFF17253D, 0xFF526481,
+                0xFF1557AF, 0xFF6941AD, 0xFF8E3F8A, 0xFF187244, 0xFF885615, 0xFFB4233C, 0xFF1557AF,
+                0xFF10192C, oneDarkSyntax),
             antigem(false),
             seeded("lavender", L.theme.appTheme.lavender, L.theme.appTheme.softLilacWithAVioletAccent, false,
                 0xFFF8F6FD, 0xFFF8F6FD, 0xFFFFFFFF, 0xFFECE7F8, 0xFF241B3A, 0xFF655B7F,
@@ -523,6 +528,10 @@ object BuiltInThemes {
                 0xFF268BD2, 0xFF2AA198, 0xFF6C71C4, 0xFF859900, 0xFFB58900, 0xFFDC322F, 0xFF268BD2,
                 0xFF002B36, listOf(0xFF859900, 0xFFB58900, 0xFF2AA198, 0xFFD33682, 0xFF657B83, 0xFF268BD2, 0xFFCB4B16, 0xFF93A1A1)),
             // dark: the same
+            seeded(DARK_DEFAULT, L.theme.appTheme.rdxGlassDark, L.theme.appTheme.rdxGlassDarkDescription, true,
+                0xFF080F21, 0xFF101B33, 0xFF152543, 0xFF223252, 0xFFEAF4FF, 0xFFABBBD6,
+                0xFF63E6F5, 0xFFA890FA, 0xFFF79FDA, 0xFF65E0AA, 0xFFF6CE78, 0xFFFF8199, 0xFF84BFFF,
+                0xFF080E1C, oneDarkSyntax),
             discord(),
             seeded("obsidian", L.theme.appTheme.obsidian, L.theme.appTheme.refinedDeepBlackWithLayeredSurfaces, true,
                 0xFF0D0E12, 0xFF0D0E12, 0xFF16181D, 0xFF1F2229, 0xFFECEDF0, 0xFF9297A3,

@@ -1,12 +1,12 @@
 # 07 — Files & Notes
 
-AntiGem comes equipped with two persistent productivity tools designed to make mobile work seamless: a full **File Explorer** and a dedicated **Notes & To-Do** pad.
+RDX IDE comes equipped with two persistent productivity tools designed to make mobile work seamless: a full **File Explorer** and a dedicated **Notes & To-Do** pad.
 
 ---
 
 ## 📁 Part 1: The File Explorer
 
-The **Files Screen** lets you manage, organize, and inspect files in your AntiGem workspace and phone storage without relying on external file manager apps.
+The **Files Screen** lets you manage, organize, and inspect files in your RDX IDE workspace and phone storage without relying on external file manager apps.
 
 ### 1. Opening the File Explorer
 - Tap the **Files** icon on the floating app switcher.
@@ -34,7 +34,7 @@ Long-press any item to activate **Multi-Selection Mode**:
 - **Selection Action Bar**:
   - **Clear selection**: Deselects all highlighted items and exits selection mode.
   - **Select all**: Selects or deselects all visible items.
-  - **Copy**: Copies selected files to the AntiGem clipboard.
+  - **Copy**: Copies selected files to the RDX IDE clipboard.
   - **Cut**: Prepares selected files to be moved.
   - **Delete**: Prompts for bulk deletion.
   - **More**: Additional batch actions (**Compress to ZIP**, **Copy paths**).

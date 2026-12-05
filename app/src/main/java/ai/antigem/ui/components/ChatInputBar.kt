@@ -23,6 +23,8 @@ import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
+import ai.antigem.theme.BuiltInThemes
+import ai.antigem.theme.ThemeManager
 import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -71,6 +73,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import android.net.Uri
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -649,6 +652,15 @@ fun ChatInputBar(
     // lines of the typed text (all of them, also those scrolled out of the 6-line box): the expand button from 3 on
     var textLineCount by remember { mutableIntStateOf(0) }
     val showExpandButton = expanded || textLineCount >= 3
+    val themeId = ThemeManager.current.id
+    val isGlassTheme = themeId == BuiltInThemes.DARK_DEFAULT || themeId == BuiltInThemes.LIGHT_DEFAULT
+    val composerColor = ai.antigem.theme.AppColors.card
+    var hasInputFocus by remember { mutableStateOf(false) }
+    val glassBorderAlpha by animateFloatAsState(
+        targetValue = if (hasInputFocus) 0.85f else 0.26f,
+        animationSpec = tween(220),
+        label = "composerBorder"
+    )
     val talkBackOn = rememberTalkBackOn()
     // a voice note replaces the text box with the recording row: back to the normal size
     LaunchedEffect(isRecordingAudio) { if (isRecordingAudio && expanded) onExpandedChange(false) }
@@ -679,16 +691,20 @@ fun ChatInputBar(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            // Claude-style unified rounded input card
+            // Keep the wallpaper visible through the glass composer.
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (expanded) Modifier.weight(1f) else Modifier),
                 shape = RoundedCornerShape(24.dp),
-                color = ai.antigem.theme.AppColors.card,
+                color = if (isGlassTheme) composerColor.copy(alpha = 0.82f) else composerColor,
                 border = BorderStroke(
                     1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                    when {
+                        isGlassTheme -> MaterialTheme.colorScheme.primary.copy(alpha = glassBorderAlpha)
+                        isDark -> Color.White.copy(alpha = 0.08f)
+                        else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+                    }
                 )
             ) {
                 if (isRecordingAudio) {
@@ -990,6 +1006,7 @@ fun ChatInputBar(
                             .fillMaxWidth()
                             .then(if (expanded) Modifier.fillMaxHeight() else Modifier)
                             .focusRequester(focusRequester)
+                            .onFocusChanged { hasInputFocus = it.hasFocus }
                             .then(pasteReceiver)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         colors = TextFieldDefaults.colors(
@@ -1000,7 +1017,7 @@ fun ChatInputBar(
                             unfocusedIndicatorColor = Color.Transparent,
                             focusedTextColor = MaterialTheme.colorScheme.onSurface,
                             unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                            cursorColor = ClaudeTerracotta
+                            cursorColor = if (isGlassTheme) MaterialTheme.colorScheme.primary else ClaudeTerracotta
                         ),
                         textStyle = TextStyle(
                             fontSize = 15.sp,
