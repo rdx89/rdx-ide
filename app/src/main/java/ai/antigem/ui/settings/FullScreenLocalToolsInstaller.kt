@@ -418,6 +418,7 @@ private fun InstallerHero(state: LocalInstallerState, mirrorChoice: Boolean = fa
         else -> Icons.Outlined.Terminal to ClaudeTerracotta
     }
     val animatedTint by animateColorAsState(tint, label = "heroTint")
+    val showBrandMark = state !is LocalInstallerState.Success && state !is LocalInstallerState.Error
     Box(
         modifier = Modifier
             .size(76.dp)
@@ -425,7 +426,11 @@ private fun InstallerHero(state: LocalInstallerState, mirrorChoice: Boolean = fa
             .background(Brush.linearGradient(listOf(animatedTint, animatedTint.copy(alpha = 0.65f)))),
         contentAlignment = Alignment.Center
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+        if (showBrandMark) {
+            ai.antigem.ui.components.AppIconImage(contentDescription = null, modifier = Modifier.size(76.dp))
+        } else {
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+        }
     }
     Spacer(modifier = Modifier.height(22.dp))
     Text(

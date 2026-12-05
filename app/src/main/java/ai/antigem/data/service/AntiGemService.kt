@@ -268,7 +268,7 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("RDX IDE")
             .setContentText(notificationText)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.mipmap.rdx_launcher)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setShowWhen(false)
