@@ -26,5 +26,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release upload debug-47486049867 RDX-IDE-debug.apk --clobber
-          gh release edit debug-47486049867 --draft=false
+          gh release create rdx-ide-debug-47486049867 RDX-IDE-debug.apk \
+            --target aba75a834100f7aa22a27b483c1de7abf6a88812 \
+            --title "RDX IDE 2.0.7-beta.3 Debug" \
+            --notes "Signature-verified debug APK from GitHub Actions run 47486049867." \
+            --prerelease
