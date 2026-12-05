@@ -105,11 +105,6 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     /** The texts of one language (which one: the dialog's languageTextsId). */
     LANGUAGE_TEXTS({ L.settings.dialog.languageTexts }, { L.settings.dialog.everyTextOfTheAppWith }),
     APPEARANCE({ L.settings.dialog.appearance }, { L.settings.dialog.appearanceSubtitle }),
-    PETS({ L.pets.settings.title }, { L.pets.settings.subtitle }),
-    /** One pet's page (which one: the dialog's petEditId). */
-    PET_EDIT({ L.pets.settings.editTitle }, { L.pets.settings.editSubtitle }),
-    /** Settings → Pets → Pet Store: pets published on GitHub. */
-    PET_STORE({ L.pets.store.title }, { L.pets.store.subtitle }),
     HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
     FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
@@ -210,7 +205,6 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         AGENT_HISTORY -> AGENT_MEMORY
         CHANGELOG -> ABOUT
         LANGUAGE_TEXTS -> LANGUAGE
-        PET_EDIT, PET_STORE -> PETS
         else -> if (jarvisPage != null) JARVIS else MAIN
     }
 }
@@ -391,9 +385,6 @@ fun SettingsDialog(
     var claudePage by remember { mutableStateOf(initialClaudePage ?: ai.antigem.ui.claude.ClaudeSettingsPage.ACCOUNT) }
     // Settings → Language → the texts of this language
     var languageTextsId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.i18n.LanguageManager.currentId) }
-    var petEditId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.ui.components.pet.PetKind.GEMMY.id) }
-    // Settings → Pets keeps its place while a pet's page or the store is open (back returns to where it was)
-    val petsList = androidx.compose.foundation.lazy.rememberLazyListState()
     var openCodePage by remember { mutableStateOf(initialOpenCodePage ?: ai.antigem.ui.opencode.OpenCodeSettingsPage.SERVER) }
     LaunchedEffect(initialOpenCodePage) {
         if (initialOpenCodePage != null && openCode != null) {
@@ -614,20 +605,6 @@ fun SettingsDialog(
 
                     SettingsSection.LANGUAGE -> LanguageScreen(onOpenTexts = { languageTextsId = it; currentSection = SettingsSection.LANGUAGE_TEXTS })
                     SettingsSection.LANGUAGE_TEXTS -> LanguageTextsScreen(languageTextsId, onOpen = { languageTextsId = it })
-                    SettingsSection.PETS -> PetsSettingsScreen(
-                        onEditPet = { petEditId = it.id; currentSection = SettingsSection.PET_EDIT },
-                        onEditPack = { petEditId = "pack:$it"; currentSection = SettingsSection.PET_EDIT },
-                        onCloseSettings = onDismiss,
-                        onOpenStore = { currentSection = SettingsSection.PET_STORE },
-                        listState = petsList
-                    )
-                    SettingsSection.PET_STORE -> PetStoreScreen()
-                    SettingsSection.PET_EDIT -> if (petEditId.startsWith("pack:")) {
-                        PackEditScreen(petEditId.removePrefix("pack:"), onGone = { currentSection = SettingsSection.PETS })
-                    } else {
-                        PetEditScreen(ai.antigem.ui.components.pet.PetKind.of(petEditId))
-                    }
-
                     SettingsSection.THEMES -> ThemesSubScreen(
                         themeMode = themeMode,
                         cardBg = cardBg,
@@ -1110,13 +1087,6 @@ private fun MainSettingsMenu(
         claudeColor = state.dotColor
     }
 
-    // Pets row: the chosen pet's name, or Off
-    val petContext = LocalContext.current
-    val petPrefs = remember(petContext) { ai.antigem.data.preferences.AuthPreferences(petContext) }
-    val petOn by petPrefs.isGemmyEnabled.collectAsState(initial = true)
-    val petJson by petPrefs.petSettingsJson.collectAsState(initial = "")
-    val petValue = if (!petOn) L.common.off else ai.antigem.ui.components.pet.PetSettings.fromJson(petJson).displayName()
-
     SettingsRowList(
         scrollState = scrollState,
         cardBg = cardBg,
@@ -1130,7 +1100,6 @@ private fun MainSettingsMenu(
                 row(SettingsSection.LANGUAGE, Icons.Outlined.Translate, c.accentTeal,
                     ai.antigem.i18n.LanguageManager.currentId.let { id -> ai.antigem.i18n.LanguageManager.languages.firstOrNull { it.id == id }?.name ?: if (id == ai.antigem.i18n.LanguageManager.ENGLISH) L.settings.dialog.english else id }),
                 row(SettingsSection.APPEARANCE, Icons.Outlined.Tune, c.accentAlt),
-                row(SettingsSection.PETS, Icons.Outlined.Pets, c.accentPink, petValue),
                 row(SettingsSection.HOME_SCREEN, Icons.Outlined.Widgets, c.accentTeal),
                 row(SettingsSection.FILE_PICKER, Icons.Outlined.FolderShared, c.warning, if (filePickerOn) L.common.on else L.common.off),
                 stemRow,
@@ -2895,7 +2864,6 @@ private fun McpSubScreen(
                 McpPreset(L.common.jarvis, L.settings.dialog.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.JARVIS_MCP_NAME, "/jarvis")),
                 McpPreset(L.common.theme, L.settings.dialog.createSwitchAppThemes, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentAlt, localSpec(bridge.THEME_MCP_NAME, "/theme")),
                 McpPreset(L.common.language, L.settings.dialog.translateTheAppAddLanguages, Icons.Outlined.Translate, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.LANGUAGE_MCP_NAME, "/language")),
-                McpPreset(L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, ai.antigem.theme.AppColors.accentPink, localSpec(bridge.PET_MCP_NAME, "/pet")),
                 McpPreset(L.common.stitch, L.settings.dialog.googleStitchUiDesignApiKey, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentPink,
                     ai.antigem.domain.model.McpServerSpec(serverName = "stitch", serverUrl = "https://stitch.googleapis.com/mcp", headers = mapOf("X-Goog-Api-Key" to ""))),
                 // REA runs in the terminal's proot-distro Ubuntu; the tile picks its tool groups

@@ -88,18 +88,26 @@ private fun WorkspaceDestinations(
         DockItem(L.common.rdxWorkspaceTools, Icons.Outlined.Apps, current !in primary, Modifier.fillMaxWidth()) { toolsOpen = true }
         DropdownMenu(expanded = toolsOpen, onDismissRequest = { toolsOpen = false }) {
             val tools = listOf(
-                AppViewMode.BROWSER to L.common.browser,
-                AppViewMode.FILES to L.common.files,
-                AppViewMode.NOTES to L.common.notes,
-                AppViewMode.RUN to L.common.run,
-                AppViewMode.PRIVATE_SPACE to L.privateSpace.title,
-                AppViewMode.NETWORK to L.netcap.ui.title
+                Triple(AppViewMode.BROWSER, L.common.browser, L.common.rdxBrowserHint),
+                Triple(AppViewMode.FILES, L.common.files, L.common.rdxFilesHint),
+                Triple(AppViewMode.NOTES, L.common.notes, L.common.rdxNotesHint),
+                Triple(AppViewMode.RUN, L.common.run, L.common.rdxRunHint),
+                Triple(AppViewMode.PRIVATE_SPACE, L.privateSpace.title, L.common.rdxPrivateSpaceHint),
+                Triple(AppViewMode.NETWORK, L.netcap.ui.title, L.common.rdxNetworkHint)
             )
-            tools.filter { networkAvailable || it.first != AppViewMode.NETWORK }.forEach { (destination, label) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = {
-                    toolsOpen = false
-                    onNavigate(destination)
-                })
+            tools.filter { networkAvailable || it.first != AppViewMode.NETWORK }.forEach { (destination, label, hint) ->
+                DropdownMenuItem(
+                    text = {
+                        Column(Modifier.widthIn(max = 230.dp)) {
+                            Text(label, style = MaterialTheme.typography.labelLarge)
+                            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    onClick = {
+                        toolsOpen = false
+                        onNavigate(destination)
+                    }
+                )
             }
             HorizontalDivider()
             if (onOverview != null) {

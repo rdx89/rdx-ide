@@ -5,6 +5,10 @@ on:
     branches: [rdx-ide-apk]
   workflow_dispatch:
 
+concurrency:
+  group: rdx-ide-apk-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -23,6 +27,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: rdx-gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            rdx-gradle-${{ runner.os }}-
 
       - name: Set up Go
         uses: actions/setup-go@v5
@@ -58,6 +72,7 @@ jobs:
           name: RDX-IDE-debug
           path: app/build/outputs/apk/debug/RDX-IDE-debug.apk
           if-no-files-found: error
+          compression-level: 0
 
   publish:
     needs: build

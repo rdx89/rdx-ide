@@ -196,6 +196,11 @@ fun FullScreenLocalToolsInstaller(
                                 L.settings.fullScreenLocalToolsInstaller.minimal,
                                 L.settings.fullScreenLocalToolsInstaller.fromAZipFile
                             )
+                            val descriptions = listOf(
+                                L.settings.fullScreenLocalToolsInstaller.rdxGitHubRootfsHint,
+                                L.settings.fullScreenLocalToolsInstaller.rdxMinimalHint,
+                                L.settings.fullScreenLocalToolsInstaller.rdxZipHint
+                            )
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 LinearProgressIndicator(
                                     progress = { if (reviewingSource) 1f else 0.5f },
@@ -234,12 +239,23 @@ fun FullScreenLocalToolsInstaller(
                                             ) {
                                                 RadioButton(selected = selectedSourceType == index, onClick = null)
                                                 Spacer(Modifier.width(12.dp))
-                                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                                    Text(
+                                                        descriptions[index], style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
                                             }
                                             HorizontalDivider()
                                         }
                                     }
                                     TextButton(onClick = { showChrootSetup = true }) { Text(L.common.ubuntuChrootRoot) }
+                                    Text(
+                                        L.settings.fullScreenLocalToolsInstaller.rdxChrootHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
