@@ -653,7 +653,11 @@ internal fun DrawScope.autumnLeaves() {
     }
 }
 
-internal fun DrawScope.rdxGlass(dark: Boolean) {
+internal fun DrawScope.rdxGlassDark() = rdxGlass(dark = true)
+
+internal fun DrawScope.rdxGlassLight() = rdxGlass(dark = false)
+
+private fun DrawScope.rdxGlass(dark: Boolean) {
     val opacity = if (dark) 0.25f else 0.15f
     glow(Offset(size.width * 0.12f, size.height * 0.16f), size.maxDimension * 0.48f,
         Color(0xFF36C9F1).copy(alpha = opacity))
