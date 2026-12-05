@@ -58,3 +58,25 @@ jobs:
           name: RDX-IDE-debug
           path: app/build/outputs/apk/debug/RDX-IDE-debug.apk
           if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/rdx-ide-apk'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the verified APK
+        uses: actions/download-artifact@v4
+        with:
+          name: RDX-IDE-debug
+
+      - name: Publish the direct download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK_TAG: rdx-ide-debug-${{ github.run_id }}
+        run: |
+          gh release create "$APK_TAG" RDX-IDE-debug.apk \
+            --target "$GITHUB_SHA" --prerelease --title "RDX IDE Debug" \
+            --notes "Signature-verified Android debug build from GitHub Actions."

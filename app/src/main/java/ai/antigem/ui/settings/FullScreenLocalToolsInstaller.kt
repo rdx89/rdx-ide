@@ -329,7 +329,10 @@ fun FullScreenLocalToolsInstaller(
                                 icon = Icons.Default.Download,
                                 onClick = { installSelected() }
                             )
-                            SecondaryButton(L.common.back) { reviewingSource = false }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SecondaryButton(L.common.back, Modifier.weight(1f)) { reviewingSource = false }
+                                SecondaryButton(L.common.cancel, Modifier.weight(1f), onSkip)
+                            }
                         } else {
                             PrimaryButton(L.settings.fullScreenLocalToolsInstaller.rdxReviewSetup, icon = null) { reviewingSource = true }
                         }

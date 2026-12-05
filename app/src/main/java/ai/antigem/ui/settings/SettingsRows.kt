@@ -17,6 +17,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.OutlinedTextField
+import ai.antigem.i18n.L
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,16 +53,38 @@ fun SettingsRowList(
     groups: List<List<SettingsRowItem>>,
     cardBg: Color,
     modifier: Modifier = Modifier,
-    scrollState: ScrollState = rememberScrollState()
+    scrollState: ScrollState = rememberScrollState(),
+    sectionTitles: List<String> = emptyList()
 ) {
-    // iOS-style bounce, also when the page is short and cannot scroll
+    var query by rememberSaveable { mutableStateOf("") }
+    val filter = query.trim()
     Column(
         modifier.fillMaxSize()
             .bouncyVerticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        groups.filter { it.isNotEmpty() }.forEach { SettingsRowGroup(it, cardBg) }
+        if (sectionTitles.isNotEmpty()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text(L.common.rdxSearchSettings) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        var hasMatches = false
+        groups.forEachIndexed { index, group ->
+            val matches = group.filter { it.title.contains(filter, ignoreCase = true) }
+            if (matches.isNotEmpty()) {
+                hasMatches = true
+                sectionTitles.getOrNull(index)?.let {
+                    Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+                SettingsRowGroup(matches, cardBg)
+            }
+        }
+        if (!hasMatches && filter.isNotEmpty()) Text(L.common.rdxNoSettingsFound)
     }
 }
 

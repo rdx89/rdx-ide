@@ -691,12 +691,19 @@ fun ChatInputBar(
                 modifier = Modifier.padding(bottom = 6.dp)
             )
 
-            // Keep the wallpaper visible through the glass composer.
+            if (!expanded) {
+                Box(Modifier.fillMaxWidth().padding(bottom = 5.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.width(42.dp).height(2.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = glassBorderAlpha))
+                    )
+                }
+            }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (expanded) Modifier.weight(1f) else Modifier),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 8.dp, bottomEnd = 8.dp),
                 color = if (isGlassTheme) composerColor.copy(alpha = 0.82f) else composerColor,
                 border = BorderStroke(
                     1.dp,

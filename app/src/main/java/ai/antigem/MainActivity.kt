@@ -285,7 +285,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            val floatingSwitcherOrientation by chatViewModel.floatingSwitcherOrientation.collectAsState()
             val savedSwitcherItems by chatViewModel.floatingSwitcherItems.collectAsState()
             // the Network page shows in the switcher and the page overview only while the Network Interceptor is on
             // (Settings → Network Interceptor) and its engine is on the phone
@@ -300,36 +299,18 @@ class MainActivity : ComponentActivity() {
                     if ("network" !in cur) chatViewModel.setFloatingSwitcherItems(cur + "network")
                 }
             }
-            val floatingSwitcherAutoCollapseSec by chatViewModel.floatingSwitcherAutoCollapseSec.collectAsState()
-            val floatingSwitcherPosX by chatViewModel.floatingSwitcherPosX.collectAsState()
-            val floatingSwitcherPosY by chatViewModel.floatingSwitcherPosY.collectAsState()
-            val floatingSwitcherHandleIcon by chatViewModel.floatingSwitcherHandleIcon.collectAsState()
             val switcherPrefs = chatViewModel.authPreferences
             // The page overview opens from a tap on the switcher's pill ("SWITCHER"), from its own pill ("OWN_PILL"), or is off
             val pageOverviewMode by switcherPrefs.pageOverviewMode
                 .collectAsState(initial = switcherPrefs.getPageOverviewModeSync())
             val pageOverviewKeepScroll by switcherPrefs.pageOverviewKeepScroll
                 .collectAsState(initial = switcherPrefs.getPageOverviewKeepScrollSync())
-            // off: the pills only keep above the keyboard, not above the chat's input box (Settings → Appearance)
-            val switcherKeepAboveInput by switcherPrefs.floatingSwitcherKeepAboveInput
-                .collectAsState(initial = switcherPrefs.getFloatingSwitcherKeepAboveInputSync())
-            val switcherTapOpensOverview = pageOverviewMode == "SWITCHER"
-            val overviewPillEnabled = pageOverviewMode == "OWN_PILL"
-            val floatingSwitcherScale by switcherPrefs.floatingSwitcherScale
-                .collectAsState(initial = switcherPrefs.getFloatingSwitcherScaleSync())
-            val overviewPillScale by switcherPrefs.overviewPillScale
-                .collectAsState(initial = switcherPrefs.getOverviewPillScaleSync())
-            val overviewPillPosX by switcherPrefs.overviewPillPosX
-                .collectAsState(initial = switcherPrefs.getOverviewPillPositionSync().first)
-            val overviewPillPosY by switcherPrefs.overviewPillPosY
-                .collectAsState(initial = switcherPrefs.getOverviewPillPositionSync().second)
             val pageOverviewLayout by switcherPrefs.pageOverviewLayout
                 .collectAsState(initial = switcherPrefs.getPageOverviewLayoutSync())
             // the page overview can be opened (from the switcher's tap or the overview pill): record the pages for it
-            val pageOverviewInUse = switcherTapOpensOverview || overviewPillEnabled
-            // Where the chat's bottom input area starts (root px); read only inside the switcher, so updates don't
-            // recompose this whole screen.
-            val chatBottomAreaTop = remember { mutableStateOf<Float?>(null) }
+            val pageOverviewInUse = pageOverviewMode != "OFF"
+            val overviewGestureEnabled by switcherPrefs.pageOverviewTwoFingerTap
+                .collectAsState(initial = switcherPrefs.getPageOverviewTwoFingerTapSync())
             val isFloatingDiagnosticsEnabled by chatViewModel.isFloatingDiagnosticsEnabled.collectAsState()
             val isNetworkInspectorEnabled by chatViewModel.isNetworkInspectorEnabled.collectAsState()
             val isFloatingNetworkInspectorEnabled by chatViewModel.isFloatingNetworkInspectorEnabled.collectAsState()
@@ -384,10 +365,10 @@ class MainActivity : ComponentActivity() {
             // Any page change (a pill's icon panel, a notification, a screen's own button) closes the page overview
             LaunchedEffect(currentViewMode) { showPageOverview = false }
             // A two-finger tap opens the overview only while it is in use (Settings: the switcher pill or its own pill)
-            SideEffect { twoFingerTapEnabled = switcherTapOpensOverview || overviewPillEnabled }
+            SideEffect { twoFingerTapEnabled = pageOverviewInUse && overviewGestureEnabled }
             // Overview turned off in Settings: free its page pictures
-            LaunchedEffect(switcherTapOpensOverview, overviewPillEnabled) {
-                if (!switcherTapOpensOverview && !overviewPillEnabled) {
+            LaunchedEffect(pageOverviewInUse) {
+                if (!pageOverviewInUse) {
                     ai.antigem.ui.components.PageSnapshots.shots.clear()
                     showPageOverview = false
                 }
@@ -498,9 +479,59 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        val switcherUseSsh by chatViewModel.useSshTerminal.collectAsState(initial = false)
+                        val switcherToolsInstalled by chatViewModel.isLocalToolsInstalled.collectAsState(initial = false)
+                        val switcherToolsEnabled by chatViewModel.isLocalToolsEnabled.collectAsState(initial = false)
+                        var showSwitcherToolsInstall by remember { mutableStateOf(false) }
+                        val openTerminalFromSwitcher: () -> Unit = {
+                            val ready = switcherUseSsh ||
+                                ai.antigem.data.preferences.AuthPreferences.currentRemoteMode ||
+                                (switcherToolsInstalled && switcherToolsEnabled)
+                            when {
+                                ready -> {
+                                    previousViewMode = currentViewMode
+                                    currentViewMode = AppViewMode.TERMINAL
+                                }
+                                switcherToolsInstalled -> {
+                                    chatViewModel.setLocalToolsEnabled(true)
+                                    previousViewMode = currentViewMode
+                                    currentViewMode = AppViewMode.TERMINAL
+                                }
+                                else -> showSwitcherToolsInstall = true
+                            }
+                        }
+                        val togglePageOverview: () -> Unit = {
+                            if (showPageOverview) {
+                                showPageOverview = false
+                            } else {
+                                ai.antigem.ui.components.PageSnapshots.capture(this@MainActivity, currentViewMode)
+                                showPageOverview = true
+                            }
+                        }
                         CompositionLocalProvider(
                             ai.antigem.ui.components.LocalAppFocusCoordinator provides focusCoordinator
                         ) {
+                            ai.antigem.ui.components.WorkspaceLayout(
+                                current = currentViewMode,
+                                onNavigate = { destination ->
+                                    if (destination != currentViewMode) {
+                                        if (destination == AppViewMode.TERMINAL) openTerminalFromSwitcher()
+                                        else {
+                                            previousViewMode = currentViewMode
+                                            currentViewMode = destination
+                                        }
+                                    }
+                                },
+                                onSettings = {
+                                    if (currentViewMode != AppViewMode.CHAT) {
+                                        previousViewMode = currentViewMode
+                                        currentViewMode = AppViewMode.CHAT
+                                    }
+                                    chatViewModel.requestSettingsSection("")
+                                },
+                                networkAvailable = networkActive,
+                                onOverview = togglePageOverview.takeIf { pageOverviewInUse }
+                            ) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 // Persistent Chat Screen (Never destroyed on toggle)
                                 Box(
@@ -537,8 +568,7 @@ class MainActivity : ComponentActivity() {
                                         onNavigateToFiles = {
                                             previousViewMode = currentViewMode
                                             currentViewMode = AppViewMode.FILES
-                                        },
-                                        onBottomAreaTopChanged = { chatBottomAreaTop.value = it }
+                                        }
                                     )
                                 }
 
@@ -593,6 +623,7 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     if (currentViewMode == AppViewMode.TERMINAL || (hasEverOpenedTerminal && terminalSessions.isNotEmpty())) {
                                         ai.antigem.ui.components.LocalTerminalContent(
+                                            showFloatingPill = false,
                                             onClose = {
                                                 currentViewMode =
                                                     if (previousViewMode == AppViewMode.TERMINAL) AppViewMode.CHAT else previousViewMode
@@ -844,64 +875,6 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
-                                // Floating App Switcher Across Whole App (always on; renders on top of Chat, IDE, Terminal, Browser)
-                                // Its Terminal needs a shell: SSH, server mode, or the local Linux tools (turned on here when
-                                // installed but off); without any, it offers to install the Linux tools instead.
-                                val switcherUseSsh by chatViewModel.useSshTerminal.collectAsState(initial = false)
-                                val switcherToolsInstalled by chatViewModel.isLocalToolsInstalled.collectAsState(initial = false)
-                                val switcherToolsEnabled by chatViewModel.isLocalToolsEnabled.collectAsState(initial = false)
-                                var showSwitcherToolsInstall by remember { mutableStateOf(false) }
-                                val openTerminalFromSwitcher: () -> Unit = {
-                                    val ready = switcherUseSsh ||
-                                        ai.antigem.data.preferences.AuthPreferences.currentRemoteMode ||
-                                        (switcherToolsInstalled && switcherToolsEnabled)
-                                    when {
-                                        ready -> {
-                                            previousViewMode = currentViewMode
-                                            currentViewMode = AppViewMode.TERMINAL
-                                        }
-                                        switcherToolsInstalled -> {
-                                            chatViewModel.setLocalToolsEnabled(true)
-                                            previousViewMode = currentViewMode
-                                            currentViewMode = AppViewMode.TERMINAL
-                                        }
-                                        else -> showSwitcherToolsInstall = true
-                                    }
-                                }
-                                // Double-tap "back" target: the screen shown just before the current one, however we
-                                // got here (switcher, close buttons, other in-app navigation). Tracked separately from
-                                // previousViewMode because the close handlers don't update that.
-                                var switcherBackTarget by remember { mutableStateOf<AppViewMode?>(null) }
-                                var switcherLastSeenMode by remember { mutableStateOf(currentViewMode) }
-                                LaunchedEffect(currentViewMode) {
-                                    if (currentViewMode != switcherLastSeenMode) {
-                                        switcherBackTarget = switcherLastSeenMode
-                                        switcherLastSeenMode = currentViewMode
-                                    }
-                                }
-                                // Double-tap on a pill: back to the page shown before (closing the overview if a tap opened it)
-                                val switcherNavigateBack: () -> Unit = {
-                                    val target = switcherBackTarget
-                                    when {
-                                        target == null || target == currentViewMode -> Unit
-                                        target == AppViewMode.TERMINAL -> openTerminalFromSwitcher()
-                                        else -> {
-                                            previousViewMode = currentViewMode
-                                            currentViewMode = target
-                                        }
-                                    }
-                                    // after the page change, so the overview on screen isn't pictured as the page that was left
-                                    showPageOverview = false
-                                }
-                                // A pill tap (overview mode): open the overview, picturing the shown page first; again closes it
-                                val togglePageOverview: () -> Unit = {
-                                    if (showPageOverview) {
-                                        showPageOverview = false
-                                    } else {
-                                        ai.antigem.ui.components.PageSnapshots.capture(this@MainActivity, currentViewMode)
-                                        showPageOverview = true
-                                    }
-                                }
                                 // A two-finger tap anywhere (see dispatchTouchEvent): same as a tap on the pill
                                 val currentTogglePageOverview by rememberUpdatedState(togglePageOverview)
                                 LaunchedEffect(Unit) { twoFingerTaps.collect { currentTogglePageOverview() } }
@@ -943,88 +916,6 @@ class MainActivity : ComponentActivity() {
                                     onDismiss = { showPageOverview = false },
                                     keepScroll = pageOverviewKeepScroll
                                 )
-                                ai.antigem.ui.components.FloatingSwitcherWidget(
-                                    currentViewMode = currentViewMode,
-                                    orientation = floatingSwitcherOrientation,
-                                    items = floatingSwitcherItems,
-                                    autoCollapseTimeoutSec = floatingSwitcherAutoCollapseSec,
-                                    savedPosXRatio = floatingSwitcherPosX,
-                                    savedPosYRatio = floatingSwitcherPosY,
-                                    handleIcon = floatingSwitcherHandleIcon,
-                                    scale = floatingSwitcherScale,
-                                    tapOpensOverview = switcherTapOpensOverview,
-                                    onOpenOverview = togglePageOverview,
-                                    // the chat stays composed (moved off-screen) under other screens: use it only when shown
-                                    bottomAreaTopPx = {
-                                        if (currentViewMode == AppViewMode.CHAT && switcherKeepAboveInput) chatBottomAreaTop.value else null
-                                    },
-                                    onNavigateToChat = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.CHAT
-                                    },
-                                    onNavigateToIde = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.IDE
-                                    },
-                                    onNavigateToBrowser = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.BROWSER
-                                    },
-                                    onNavigateToTerminal = openTerminalFromSwitcher,
-                                    onNavigateToNotes = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.NOTES
-                                    },
-                                    onNavigateToFiles = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.FILES
-                                    },
-                                    onNavigateToRun = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.RUN
-                                    },
-                                    onNavigateToPrivateSpace = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.PRIVATE_SPACE
-                                    },
-                                    onNavigateToNetwork = {
-                                        previousViewMode = currentViewMode
-                                        currentViewMode = AppViewMode.NETWORK
-                                    },
-                                    onNavigateBack = switcherNavigateBack,
-                                    onPositionSaved = { x, y ->
-                                        chatViewModel.saveFloatingSwitcherPosition(x, y)
-                                    },
-                                    onOrientationChange = { chatViewModel.setFloatingSwitcherOrientation(it) }
-                                )
-                                // The overview pill: a second pill that only opens the page overview (Settings → Appearance)
-                                if (overviewPillEnabled) {
-                                    val overviewPillScope = rememberCoroutineScope()
-                                    ai.antigem.ui.components.FloatingSwitcherWidget(
-                                        currentViewMode = currentViewMode,
-                                        orientation = floatingSwitcherOrientation,
-                                        items = floatingSwitcherItems,
-                                        autoCollapseTimeoutSec = 0,
-                                        savedPosXRatio = overviewPillPosX,
-                                        savedPosYRatio = overviewPillPosY,
-                                        handleIconOverride = ai.antigem.ui.components.PageOverviewPillIcon,
-                                        scale = overviewPillScale,
-                                        tapOpensOverview = true,
-                                        onOpenOverview = togglePageOverview,
-                                        bottomAreaTopPx = {
-                                            if (currentViewMode == AppViewMode.CHAT && switcherKeepAboveInput) chatBottomAreaTop.value else null
-                                        },
-                                        // it never opens the icon panel
-                                        onNavigateToChat = {},
-                                        onNavigateToIde = {},
-                                        onNavigateToBrowser = {},
-                                        onNavigateToTerminal = {},
-                                        onNavigateBack = switcherNavigateBack,
-                                        onPositionSaved = { x, y ->
-                                            overviewPillScope.launch { switcherPrefs.saveOverviewPillPosition(x, y) }
-                                        }
-                                    )
-                                }
                                 if (showSwitcherToolsInstall) {
                                     ai.antigem.ui.settings.LocalToolsInstallDialog(
                                         authPreferences = chatViewModel.authPreferences,
@@ -1203,6 +1094,7 @@ class MainActivity : ComponentActivity() {
                                         languageUpdateOffer == null && !showNetworkInspectorDialog && !showSwitcherToolsInstall &&
                                         incomingFiles == null && !securityReviewNeeded && !showSecurityReview
                                 )
+                            }
                             }
                         }
                     }
