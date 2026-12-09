@@ -105,11 +105,6 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     /** The texts of one language (which one: the dialog's languageTextsId). */
     LANGUAGE_TEXTS({ L.settings.dialog.languageTexts }, { L.settings.dialog.everyTextOfTheAppWith }),
     APPEARANCE({ L.settings.dialog.appearance }, { L.settings.dialog.appearanceSubtitle }),
-    PETS({ L.pets.settings.title }, { L.pets.settings.subtitle }),
-    /** One pet's page (which one: the dialog's petEditId). */
-    PET_EDIT({ L.pets.settings.editTitle }, { L.pets.settings.editSubtitle }),
-    /** Settings → Pets → Pet Store: pets published on GitHub. */
-    PET_STORE({ L.pets.store.title }, { L.pets.store.subtitle }),
     HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
     FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
@@ -210,7 +205,6 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         AGENT_HISTORY -> AGENT_MEMORY
         CHANGELOG -> ABOUT
         LANGUAGE_TEXTS -> LANGUAGE
-        PET_EDIT, PET_STORE -> PETS
         else -> if (jarvisPage != null) JARVIS else MAIN
     }
 }
@@ -391,9 +385,6 @@ fun SettingsDialog(
     var claudePage by remember { mutableStateOf(initialClaudePage ?: ai.antigem.ui.claude.ClaudeSettingsPage.ACCOUNT) }
     // Settings → Language → the texts of this language
     var languageTextsId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.i18n.LanguageManager.currentId) }
-    var petEditId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.ui.components.pet.PetKind.GEMMY.id) }
-    // Settings → Pets keeps its place while a pet's page or the store is open (back returns to where it was)
-    val petsList = androidx.compose.foundation.lazy.rememberLazyListState()
     var openCodePage by remember { mutableStateOf(initialOpenCodePage ?: ai.antigem.ui.opencode.OpenCodeSettingsPage.SERVER) }
     LaunchedEffect(initialOpenCodePage) {
         if (initialOpenCodePage != null && openCode != null) {
@@ -614,20 +605,6 @@ fun SettingsDialog(
 
                     SettingsSection.LANGUAGE -> LanguageScreen(onOpenTexts = { languageTextsId = it; currentSection = SettingsSection.LANGUAGE_TEXTS })
                     SettingsSection.LANGUAGE_TEXTS -> LanguageTextsScreen(languageTextsId, onOpen = { languageTextsId = it })
-                    SettingsSection.PETS -> PetsSettingsScreen(
-                        onEditPet = { petEditId = it.id; currentSection = SettingsSection.PET_EDIT },
-                        onEditPack = { petEditId = "pack:$it"; currentSection = SettingsSection.PET_EDIT },
-                        onCloseSettings = onDismiss,
-                        onOpenStore = { currentSection = SettingsSection.PET_STORE },
-                        listState = petsList
-                    )
-                    SettingsSection.PET_STORE -> PetStoreScreen()
-                    SettingsSection.PET_EDIT -> if (petEditId.startsWith("pack:")) {
-                        PackEditScreen(petEditId.removePrefix("pack:"), onGone = { currentSection = SettingsSection.PETS })
-                    } else {
-                        PetEditScreen(ai.antigem.ui.components.pet.PetKind.of(petEditId))
-                    }
-
                     SettingsSection.THEMES -> ThemesSubScreen(
                         themeMode = themeMode,
                         cardBg = cardBg,
@@ -1110,23 +1087,19 @@ private fun MainSettingsMenu(
         claudeColor = state.dotColor
     }
 
-    // Pets row: the chosen pet's name, or Off
-    val petContext = LocalContext.current
-    val petPrefs = remember(petContext) { ai.antigem.data.preferences.AuthPreferences(petContext) }
-    val petOn by petPrefs.isGemmyEnabled.collectAsState(initial = true)
-    val petJson by petPrefs.petSettingsJson.collectAsState(initial = "")
-    val petValue = if (!petOn) L.common.off else ai.antigem.ui.components.pet.PetSettings.fromJson(petJson).displayName()
-
     SettingsRowList(
         scrollState = scrollState,
         cardBg = cardBg,
+        sectionTitles = listOf(
+            L.common.rdxWorkspaceTools, L.common.rdxAgents, L.common.rdxExtensions,
+            L.common.rdxDeviceTools, L.common.rdxStorageAndPrivacy, L.common.rdxAppAndUpdates
+        ),
         groups = listOf(
             listOf(
                 row(SettingsSection.THEMES, Icons.Outlined.Palette, c.accentPink, ai.antigem.theme.ThemeManager.current.name),
                 row(SettingsSection.LANGUAGE, Icons.Outlined.Translate, c.accentTeal,
                     ai.antigem.i18n.LanguageManager.currentId.let { id -> ai.antigem.i18n.LanguageManager.languages.firstOrNull { it.id == id }?.name ?: if (id == ai.antigem.i18n.LanguageManager.ENGLISH) L.settings.dialog.english else id }),
                 row(SettingsSection.APPEARANCE, Icons.Outlined.Tune, c.accentAlt),
-                row(SettingsSection.PETS, Icons.Outlined.Pets, c.accentPink, petValue),
                 row(SettingsSection.HOME_SCREEN, Icons.Outlined.Widgets, c.accentTeal),
                 row(SettingsSection.FILE_PICKER, Icons.Outlined.FolderShared, c.warning, if (filePickerOn) L.common.on else L.common.off),
                 stemRow,
@@ -1135,7 +1108,7 @@ private fun MainSettingsMenu(
                     when {
                         ai.antigem.data.preferences.AuthPreferences.currentRemoteMode -> L.common.server
                         ai.antigem.data.local.chroot.ChrootManager.isActiveNow() -> L.common.ubuntuChroot
-                        else -> "AntiGem"
+                        else -> "RDX IDE"
                     } + if (serverColor == QuotaGreen) "" else " · $serverValue", serverColor),
                 pcRow
             ),
@@ -2157,343 +2130,13 @@ private fun AppearanceSubScreen(
             onSetItems = onSetChatHeaderItems
         )
 
-        // Floating App Switcher Card
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = cardBg,
             border = cardBorder,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = L.settings.dialog.floatingAppSwitcher,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = L.settings.dialog.theFloatingPillAcrossTheWhole,
-                        fontSize = 11.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // The page overview (on/off, which pill opens it, its layout) and the pills' size
-                SwitcherOverviewOptions(handleIcon = floatingSwitcherHandleIcon)
-                // The icon panel's own options only while the switcher pill has one (not when its tap opens the overview)
-                val iconPanelInUse = rememberPageOverviewMode() != "SWITCHER"
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (iconPanelInUse) {
-                    // Layout Orientation Selector
-                    Text(
-                        text = L.settings.dialog.layoutOrientation,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val isVert = floatingSwitcherOrientation.equals("VERTICAL", ignoreCase = true)
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .selectable(selected = isVert, role = Role.RadioButton) { onSetFloatingSwitcherOrientation("VERTICAL") },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isVert) ClaudeTerracotta.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (isVert) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Outlined.ExpandLess, contentDescription = null, tint = if (isVert) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(L.settings.dialog.vertical, fontSize = 12.sp, fontWeight = if (isVert) FontWeight.Bold else FontWeight.Normal, color = if (isVert) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .selectable(selected = !isVert, role = Role.RadioButton) { onSetFloatingSwitcherOrientation("HORIZONTAL") },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (!isVert) ClaudeTerracotta.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, if (!isVert) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = if (!isVert) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(L.settings.dialog.horizontal, fontSize = 12.sp, fontWeight = if (!isVert) FontWeight.Bold else FontWeight.Normal, color = if (!isVert) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
-
-                // Collapsed Pill Icon Selector
-                Text(
-                    text = L.settings.dialog.collapsedIcon,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = L.settings.dialog.theIconOnTheSmallHandle,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                val handleIcons = ai.antigem.ui.components.FloatingSwitcherHandleIcons
-                // an unknown saved id shows the default icon, so mark that one
-                val selectedHandleIcon = handleIcons.firstOrNull { it.first == floatingSwitcherHandleIcon }?.first
-                    ?: handleIcons.first().first
-                handleIcons.chunked(4).forEach { rowIcons ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowIcons.forEach { (iconId, icon) ->
-                            val isSelected = iconId == selectedHandleIcon
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onSetFloatingSwitcherHandleIcon(iconId) },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) ClaudeTerracotta.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = iconId.replaceFirstChar { it.uppercase() },
-                                        tint = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                        // a short last row keeps the same cell width
-                        repeat(4 - rowIcons.size) { Spacer(modifier = Modifier.weight(1f)) }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (iconPanelInUse) {
-                    // Auto-Collapse Timeout Selector
-                    Text(
-                        text = L.settings.dialog.autoCollapseTimeout,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = L.settings.dialog.automaticallyCollapsesIntoASmallHandle,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val timeouts = listOf(0 to L.common.never, 3 to "3s", 5 to "5s", 10 to "10s", 15 to "15s")
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        timeouts.forEach { (sec, label) ->
-                            val isSelected = floatingSwitcherAutoCollapseSec == sec
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onSetFloatingSwitcherAutoCollapseSec(sec) },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f))
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 6.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = label,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
-
-                // Customize Items Order & Visibility
-                Text(
-                    text = L.settings.dialog.customizeIconsOrder,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Network only while the Network Interceptor is on (Settings → Network Interceptor)
-                val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
-                val allAvailable = listOf("chat", "ide", "terminal", "browser", "notes", "files", "run", "private", "network")
-                    .filter { it != "network" || netcapOn }
-                val currentItems = floatingSwitcherItems.filter { it != "network" || netcapOn }.toMutableList()
-                val displayedList = currentItems + allAvailable.filterNot { currentItems.contains(it) }
-
-                displayedList.forEach { itemId ->
-                    val isEnabled = currentItems.contains(itemId)
-                    val itemLabel = when (itemId) {
-                        "chat" -> L.common.chat
-                        "ide" -> L.settings.dialog.ideCodeEditor
-                        "terminal" -> L.common.terminal
-                        "browser" -> L.settings.dialog.webBrowser
-                        "notes" -> L.common.notesToDos
-                        "files" -> L.settings.dialog.filesFileExplorer
-                        "run" -> L.settings.dialog.runBuildRunCommands
-                        "private" -> L.privateSpace.settings.switcherLabel
-                        "network" -> L.netcap.ui.switcherLabel
-                        else -> itemId
-                    }
-                    val itemIcon = when (itemId) {
-                        "chat" -> Icons.Outlined.ChatBubbleOutline
-                        "ide" -> Icons.Outlined.Code
-                        "terminal" -> Icons.Outlined.Terminal
-                        "browser" -> Icons.Outlined.Language
-                        "notes" -> Icons.Outlined.EditNote
-                        "files" -> Icons.Outlined.FolderOpen
-                        "run" -> Icons.Outlined.PlayCircle
-                        "private" -> Icons.Outlined.Shield
-                        "network" -> Icons.Outlined.SwapVert
-                        else -> Icons.Outlined.ChatBubbleOutline
-                    }
-
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.5f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            val onToggleSwitcherItem: (Boolean) -> Unit = { checked ->
-                                val updated = if (checked) {
-                                    currentItems + itemId
-                                } else {
-                                    if (currentItems.size > 1) currentItems.filter { it != itemId } else currentItems
-                                }
-                                onSetFloatingSwitcherItems(updated)
-                            }
-                            Row(Modifier.toggleRowSemantics(isEnabled, onToggleSwitcherItem, role = Role.Checkbox), verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = isEnabled,
-                                    onCheckedChange = onToggleSwitcherItem,
-                                    colors = CheckboxDefaults.colors(checkedColor = ClaudeTerracotta),
-                                    modifier = Modifier.size(24.dp).mergedIntoRow()
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(itemIcon, contentDescription = null, tint = if (isEnabled) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f), modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = itemLabel,
-                                    fontSize = 12.sp,
-                                    color = if (isEnabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-                                )
-                            }
-
-                            if (isEnabled) {
-                                val itemOrderIndex = currentItems.indexOf(itemId)
-                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    IconButton(
-                                        onClick = {
-                                            if (itemOrderIndex > 0) {
-                                                val copy = currentItems.toMutableList()
-                                                val temp = copy[itemOrderIndex]
-                                                copy[itemOrderIndex] = copy[itemOrderIndex - 1]
-                                                copy[itemOrderIndex - 1] = temp
-                                                onSetFloatingSwitcherItems(copy)
-                                            }
-                                        },
-                                        enabled = itemOrderIndex > 0,
-                                        modifier = Modifier.size(26.dp)
-                                    ) {
-                                        Icon(Icons.Outlined.ExpandLess, contentDescription = L.settings.dialog.moveUp, modifier = Modifier.size(16.dp))
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            if (itemOrderIndex < currentItems.size - 1) {
-                                                val copy = currentItems.toMutableList()
-                                                val temp = copy[itemOrderIndex]
-                                                copy[itemOrderIndex] = copy[itemOrderIndex + 1]
-                                                copy[itemOrderIndex + 1] = temp
-                                                onSetFloatingSwitcherItems(copy)
-                                            }
-                                        },
-                                        enabled = itemOrderIndex < currentItems.size - 1,
-                                        modifier = Modifier.size(26.dp)
-                                    ) {
-                                        Icon(Icons.Outlined.ExpandMore, contentDescription = L.settings.dialog.moveDown, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Reset Position Button
-                OutlinedButton(
-                    onClick = onResetFloatingSwitcherPosition,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ClaudeTerracotta)
-                ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(L.settings.dialog.resetScreenPositionToRightCenter, fontSize = 12.sp)
-                }
-            }
+            Box(Modifier.padding(16.dp)) { SwitcherOverviewOptions() }
         }
 
         // Standalone Terminal Launcher Icon & Style Settings (PackageManager as source of truth)
@@ -3221,7 +2864,6 @@ private fun McpSubScreen(
                 McpPreset(L.common.jarvis, L.settings.dialog.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.JARVIS_MCP_NAME, "/jarvis")),
                 McpPreset(L.common.theme, L.settings.dialog.createSwitchAppThemes, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentAlt, localSpec(bridge.THEME_MCP_NAME, "/theme")),
                 McpPreset(L.common.language, L.settings.dialog.translateTheAppAddLanguages, Icons.Outlined.Translate, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.LANGUAGE_MCP_NAME, "/language")),
-                McpPreset(L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, ai.antigem.theme.AppColors.accentPink, localSpec(bridge.PET_MCP_NAME, "/pet")),
                 McpPreset(L.common.stitch, L.settings.dialog.googleStitchUiDesignApiKey, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentPink,
                     ai.antigem.domain.model.McpServerSpec(serverName = "stitch", serverUrl = "https://stitch.googleapis.com/mcp", headers = mapOf("X-Goog-Api-Key" to ""))),
                 // REA runs in the terminal's proot-distro Ubuntu; the tile picks its tool groups
@@ -9136,20 +8778,20 @@ private fun AboutSubScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 ai.antigem.ui.components.AppIconImage(
-                    contentDescription = "AntiGem",
+                    contentDescription = "RDX IDE",
                     modifier = Modifier
                         .size(64.dp)
                         .clip(RoundedCornerShape(16.dp))
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "AntiGem",
+                    text = "RDX IDE",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = L.settings.dialog.antigravityMobileHubAiPairProgrammer,
+                    text = "Rahul Pipliwal",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -9646,7 +9288,7 @@ private fun AboutSubScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/santoshkurmi/antigem"))
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rdx89/RDX-IDE"))
                             context.startActivity(intent)
                         }
                 ) {
@@ -9673,7 +9315,7 @@ private fun AboutSubScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "github.com/santoshkurmi/antigem",
+                                    text = "github.com/rdx89/RDX-IDE",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -9694,7 +9336,7 @@ private fun AboutSubScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/santoshkurmi/antigem/releases"))
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/rdx89/RDX-IDE/releases"))
                             context.startActivity(intent)
                         }
                 ) {

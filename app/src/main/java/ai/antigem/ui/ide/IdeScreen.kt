@@ -486,14 +486,20 @@ fun IdeScreen(
                         }
                     },
                     title = {
-                        Text(
-                            text = activeProject?.name ?: L.ide.screen.antigemIde,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            softWrap = false
-                        )
+                        TextButton(
+                            onClick = { showFileManager = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Column {
+                                Text(L.common.projects, style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    activeProject?.name ?: L.ide.screen.openAProjectOrFile,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     },
                     actions = {
                         val isTextFile = activeTab != null && (!isImageFile || (isSvgFile && showSvgSource)) && !isMarkdownPreview && !isHtmlPreview
@@ -1082,7 +1088,9 @@ fun IdeScreen(
                             Row(
                                 modifier = Modifier
                                     .height(if (talkBackOn) 48.dp else 38.dp)
-                                    .background(if (isSelected) ai.antigem.theme.AppColors.editorBg else ai.antigem.theme.AppColors.editorLine)
+                                    .padding(horizontal = 2.dp, vertical = 3.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer else ai.antigem.theme.AppColors.editorLine)
                                     .clickable { IdeDaemonManager.setActiveTabPath(tab.path) }
                                     .padding(horizontal = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1107,7 +1115,7 @@ fun IdeScreen(
                                 Text(
                                     text = if (tab.isModified) "${tab.name} *" else tab.name,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isSelected) (if (tab.isDiff) ClaudeTerracotta else if (tab.isReadOnly) ai.antigem.theme.AppColors.warning else Color.White) else (if (tab.isReadOnly) ai.antigem.theme.AppColors.editorMuted else Color.LightGray),
+                                    color = if (isSelected) (if (tab.isDiff) ClaudeTerracotta else if (tab.isReadOnly) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onPrimaryContainer) else (if (tab.isReadOnly) ai.antigem.theme.AppColors.editorMuted else Color.LightGray),
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))

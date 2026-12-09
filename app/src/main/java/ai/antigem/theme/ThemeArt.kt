@@ -652,3 +652,15 @@ internal fun DrawScope.autumnLeaves() {
         leaf(p, (6f + rnd.nextFloat() * 4f).dp.toPx(), colors[rnd.nextInt(colors.size)].copy(alpha = 0.7f), rnd.nextFloat() * 360f)
     }
 }
+
+internal fun DrawScope.rdxGlassDark() = rdxGlass(dark = true)
+
+internal fun DrawScope.rdxGlassLight() = rdxGlass(dark = false)
+
+private fun DrawScope.rdxGlass(dark: Boolean) {
+    val opacity = if (dark) 0.25f else 0.15f
+    glow(Offset(size.width * 0.12f, size.height * 0.16f), size.maxDimension * 0.48f,
+        Color(0xFF36C9F1).copy(alpha = opacity))
+    glow(Offset(size.width * 0.94f, size.height * 0.75f), size.maxDimension * 0.53f,
+        Color(0xFF8B5CF6).copy(alpha = opacity))
+}

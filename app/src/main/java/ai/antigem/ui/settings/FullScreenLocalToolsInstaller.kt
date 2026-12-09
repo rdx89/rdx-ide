@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,7 +86,9 @@ fun FullScreenLocalToolsInstaller(
     }
 
     // 0: Auto GitHub, 1: Base minimum, 2: Local ZIP File
-    var selectedSourceType by remember { mutableStateOf(0) }
+    val availableMirrors = LocalEnvironmentManager.ROOTFS_MIRRORS
+    var selectedSourceType by rememberSaveable { mutableStateOf(if (availableMirrors.isEmpty()) 1 else 0) }
+    var reviewingSource by rememberSaveable { mutableStateOf(false) }
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
     // the rooted Ubuntu chroot has its own full-page setup
     var showChrootSetup by remember { mutableStateOf(false) }
@@ -99,7 +102,7 @@ fun FullScreenLocalToolsInstaller(
         )
     }
     var showLogs by remember { mutableStateOf(false) }
-    var selectedMirror by remember { mutableStateOf(RootfsMirror.GITHUB) }
+    var selectedMirror by remember { mutableStateOf(availableMirrors.firstOrNull() ?: RootfsMirror.GITHUB) }
     // the site of the last full-rootfs download started here; null when the last install was something else
     var lastMirror by remember { mutableStateOf<RootfsMirror?>(null) }
 
@@ -109,6 +112,7 @@ fun FullScreenLocalToolsInstaller(
         if (uri != null) {
             selectedFileUri = uri
             selectedSourceType = 2
+            reviewingSource = true
         }
     }
 
@@ -117,7 +121,7 @@ fun FullScreenLocalToolsInstaller(
         LocalEnvironmentManager.launchInstall(context, authPreferences, BootstrapSource.Auto(selectedMirror))
     }
 
-    fun installSelected(fallbackToAuto: Boolean) {
+    fun installSelected() {
         when (selectedSourceType) {
             0 -> installFull()
             1 -> {
@@ -131,7 +135,6 @@ fun FullScreenLocalToolsInstaller(
                         lastMirror = null
                         LocalEnvironmentManager.launchInstall(context, authPreferences, BootstrapSource.LocalZipUri(uri))
                     }
-                    fallbackToAuto -> installFull()
                     else -> zipPickerLauncher.launch("*/*")
                 }
             }
@@ -145,8 +148,10 @@ fun FullScreenLocalToolsInstaller(
         return
     }
 
-    val canSkipTop = installerState !is LocalInstallerState.Downloading && installerState !is LocalInstallerState.Extracting &&
-        installerState !is LocalInstallerState.Success
+    androidx.activity.compose.BackHandler(enabled = reviewingSource && installerState is LocalInstallerState.Idle) {
+        reviewingSource = false
+    }
+    val canSkipTop = !isInstalling && installerState !is LocalInstallerState.Success
 
     Surface(modifier = Modifier.fillMaxSize(), color = AppColors.background) {
         Column(
@@ -155,21 +160,16 @@ fun FullScreenLocalToolsInstaller(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // top: skip
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (canSkipTop) {
-                    TextButton(onClick = onSkip, colors = ButtonDefaults.textButtonColors(contentColor = AppColors.textSecondary)) {
-                        Text(L.common.skip, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
+                ai.antigem.ui.components.AppIconImage(null, Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)))
+                Spacer(Modifier.width(12.dp))
+                Text("RDX IDE", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (canSkipTop) TextButton(onClick = onSkip) { Text(L.common.skip) }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Column(
                 modifier = Modifier
@@ -178,8 +178,11 @@ fun FullScreenLocalToolsInstaller(
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                InstallerHero(installerState, mirrorChoice = lastMirror != null)
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(Modifier.height(24.dp))
+                if (installerState !is LocalInstallerState.Idle) {
+                    InstallerHero(installerState, mirrorChoice = lastMirror != null)
+                    Spacer(Modifier.height(20.dp))
+                }
 
                 AnimatedContent(
                     targetState = installerState::class,
@@ -187,15 +190,75 @@ fun FullScreenLocalToolsInstaller(
                     label = "installerBody"
                 ) { _ ->
                     when (val state = installerState) {
-                        is LocalInstallerState.Idle -> SourcePicker(
-                            selected = selectedSourceType,
-                            selectedFileName = selectedFileUri?.toString()?.substringAfterLast("/"),
-                            selectedMirror = selectedMirror,
-                            onSelectMirror = { selectedMirror = it },
-                            onSelect = { selectedSourceType = it },
-                            onPickZip = { zipPickerLauncher.launch("*/*") },
-                            onOpenChroot = { showChrootSetup = true }
-                        )
+                        is LocalInstallerState.Idle -> {
+                            val titles = listOf(
+                                L.settings.fullScreenLocalToolsInstaller.fullEnvironment,
+                                L.settings.fullScreenLocalToolsInstaller.minimal,
+                                L.settings.fullScreenLocalToolsInstaller.fromAZipFile
+                            )
+                            val descriptions = listOf(
+                                L.settings.fullScreenLocalToolsInstaller.rdxGitHubRootfsHint,
+                                L.settings.fullScreenLocalToolsInstaller.rdxMinimalHint,
+                                L.settings.fullScreenLocalToolsInstaller.rdxZipHint
+                            )
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                LinearProgressIndicator(
+                                    progress = { if (reviewingSource) 1f else 0.5f },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Text(
+                                    if (reviewingSource) L.settings.fullScreenLocalToolsInstaller.rdxReviewInstallation else L.settings.fullScreenLocalToolsInstaller.rdxSetUpWorkspace,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    modifier = Modifier.semantics { heading() }
+                                )
+                                if (reviewingSource) {
+                                    Text(titles[selectedSourceType], style = MaterialTheme.typography.titleMedium)
+                                    when (selectedSourceType) {
+                                        0 -> {
+                                            Text(LocalEnvironmentManager.ROOTFS_SIZE_LABEL, style = MaterialTheme.typography.bodyMedium)
+                                            MirrorChooser(selectedMirror, onSelect = { selectedMirror = it })
+                                        }
+                                        1 -> Text(L.settings.fullScreenLocalToolsInstaller.cleanTermuxBaseForGetbootstraparchCore(LocalEnvironmentManager.getBootstrapArch()))
+                                        else -> {
+                                            selectedFileUri?.let { Text(it.lastPathSegment.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                                            OutlinedButton(onClick = { zipPickerLauncher.launch("*/*") }) {
+                                                Text(L.settings.fullScreenLocalToolsInstaller.chooseFile)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Column(Modifier.selectableGroup()) {
+                                        titles.forEachIndexed { index, title ->
+                                            if (index == 0 && availableMirrors.isEmpty()) return@forEachIndexed
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth()
+                                                    .clickable(role = Role.RadioButton) { selectedSourceType = index }
+                                                    .semantics { selected = selectedSourceType == index }
+                                                    .padding(vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                RadioButton(selected = selectedSourceType == index, onClick = null)
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                                    Text(
+                                                        descriptions[index], style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                            HorizontalDivider()
+                                        }
+                                    }
+                                    TextButton(onClick = { showChrootSetup = true }) { Text(L.common.ubuntuChrootRoot) }
+                                    Text(
+                                        L.settings.fullScreenLocalToolsInstaller.rdxChrootHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
 
                         is LocalInstallerState.Discovering -> InstallerCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -274,16 +337,21 @@ fun FullScreenLocalToolsInstaller(
             ) {
                 when (val state = installerState) {
                     is LocalInstallerState.Idle -> {
-                        PrimaryButton(
-                            text = when (selectedSourceType) {
-                                0 -> "Install (${LocalEnvironmentManager.ROOTFS_SIZE_LABEL})"
-                                1 -> L.settings.fullScreenLocalToolsInstaller.installMinimal33Mb
-                                else -> if (selectedFileUri != null) L.settings.fullScreenLocalToolsInstaller.installFromZip else L.settings.fullScreenLocalToolsInstaller.chooseAZipFile
-                            },
-                            icon = Icons.Default.Download,
-                            onClick = { installSelected(fallbackToAuto = false) }
-                        )
-                        SecondaryButton(L.settings.fullScreenLocalToolsInstaller.skipForNow, onClick = onSkip)
+                        if (reviewingSource) {
+                            PrimaryButton(
+                                text = if (selectedSourceType == 2 && selectedFileUri == null)
+                                    L.settings.fullScreenLocalToolsInstaller.chooseAZipFile
+                                else L.settings.fullScreenLocalToolsInstaller.confirmInstall,
+                                icon = Icons.Default.Download,
+                                onClick = { installSelected() }
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SecondaryButton(L.common.back, Modifier.weight(1f)) { reviewingSource = false }
+                                SecondaryButton(L.common.cancel, Modifier.weight(1f), onSkip)
+                            }
+                        } else {
+                            PrimaryButton(L.settings.fullScreenLocalToolsInstaller.rdxReviewSetup, icon = null) { reviewingSource = true }
+                        }
                     }
 
                     is LocalInstallerState.AwaitingConfirmation -> {
@@ -317,7 +385,7 @@ fun FullScreenLocalToolsInstaller(
                                 PrimaryButton(L.settings.fullScreenLocalToolsInstaller.downloadFromLabel(selectedMirror.label), Icons.Default.Download) { installFull() }
                             }
                         } else {
-                            PrimaryButton(L.common.tryAgain, Icons.Default.Refresh) { installSelected(fallbackToAuto = true) }
+                            PrimaryButton(L.common.tryAgain, Icons.Default.Refresh) { installSelected() }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             SecondaryButton(L.settings.fullScreenLocalToolsInstaller.changeSource, Modifier.weight(1f)) { LocalEnvironmentManager.resetState() }
@@ -418,6 +486,7 @@ private fun InstallerHero(state: LocalInstallerState, mirrorChoice: Boolean = fa
         else -> Icons.Outlined.Terminal to ClaudeTerracotta
     }
     val animatedTint by animateColorAsState(tint, label = "heroTint")
+    val showBrandMark = state !is LocalInstallerState.Success && state !is LocalInstallerState.Error
     Box(
         modifier = Modifier
             .size(76.dp)
@@ -425,7 +494,11 @@ private fun InstallerHero(state: LocalInstallerState, mirrorChoice: Boolean = fa
             .background(Brush.linearGradient(listOf(animatedTint, animatedTint.copy(alpha = 0.65f)))),
         contentAlignment = Alignment.Center
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+        if (showBrandMark) {
+            ai.antigem.ui.components.AppIconImage(contentDescription = null, modifier = Modifier.size(76.dp))
+        } else {
+            Icon(imageVector = icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
+        }
     }
     Spacer(modifier = Modifier.height(22.dp))
     Text(
@@ -472,82 +545,6 @@ private fun InstallerHero(state: LocalInstallerState, mirrorChoice: Boolean = fa
     )
 }
 
-@Composable
-private fun SourcePicker(
-    selected: Int,
-    selectedFileName: String?,
-    selectedMirror: RootfsMirror,
-    onSelectMirror: (RootfsMirror) -> Unit,
-    onSelect: (Int) -> Unit,
-    onPickZip: () -> Unit,
-    onOpenChroot: () -> Unit
-) {
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SourceOption(
-            icon = Icons.Outlined.CloudDownload,
-            title = L.settings.fullScreenLocalToolsInstaller.fullEnvironment,
-            tag = "Recommended · ${LocalEnvironmentManager.ROOTFS_SIZE_LABEL}",
-            description = L.settings.fullScreenLocalToolsInstaller.verifiedRootfsWithTheToolsAnd,
-            selected = selected == 0,
-            onClick = { onSelect(0) }
-        ) {
-            AnimatedVisibility(visible = selected == 0) {
-                Column(modifier = Modifier.padding(top = 12.dp)) {
-                    MirrorChooser(selected = selectedMirror, onSelect = onSelectMirror)
-                }
-            }
-        }
-        SourceOption(
-            icon = Icons.Outlined.Bolt,
-            title = L.settings.fullScreenLocalToolsInstaller.minimal,
-            tag = "~33 MB",
-            description = L.settings.fullScreenLocalToolsInstaller.cleanTermuxBaseForGetbootstraparchCore(LocalEnvironmentManager.getBootstrapArch()),
-            selected = selected == 1,
-            onClick = { onSelect(1) }
-        )
-        SourceOption(
-            icon = Icons.Outlined.Storage,
-            title = L.common.ubuntuChrootRoot,
-            tag = "Rooted phones · Magisk / KernelSU / APatch",
-            description = L.settings.fullScreenLocalToolsInstaller.aRealUbuntuInsteadOfAntigems,
-            selected = false,
-            onClick = onOpenChroot,
-            choice = false
-        )
-        SourceOption(
-            icon = Icons.Outlined.FolderOpen,
-            title = L.settings.fullScreenLocalToolsInstaller.fromAZipFile,
-            tag = null,
-            description = L.settings.fullScreenLocalToolsInstaller.aBootstrapBackupOrCustomRootfs,
-            selected = selected == 2,
-            onClick = { onSelect(2) }
-        ) {
-            AnimatedVisibility(visible = selected == 2) {
-                Column(modifier = Modifier.padding(top = 12.dp)) {
-                    OutlinedButton(
-                        onClick = onPickZip,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (selectedFileName != null) L.settings.fullScreenLocalToolsInstaller.chooseAnotherFile else L.settings.fullScreenLocalToolsInstaller.chooseFile, fontSize = 13.5.sp)
-                    }
-                    if (selectedFileName != null) {
-                        Text(
-                            text = selectedFileName,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = QuotaGreen,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
  * GitHub | Hugging Face: where the full rootfs is downloaded from (the same zip on both). The ↗ on each opens that
  * site's page, where the zip can be downloaded by hand and installed with "From a ZIP file".
@@ -588,83 +585,6 @@ private fun MirrorChooser(selected: RootfsMirror, onSelect: (RootfsMirror) -> Un
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SourceOption(
-    icon: ImageVector,
-    title: String,
-    tag: String?,
-    description: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    /** One of the choices (a radio button for TalkBack); false: it opens something (a button). */
-    choice: Boolean = true,
-    extra: @Composable ColumnScope.() -> Unit = {}
-) {
-    val borderColor by animateColorAsState(
-        if (selected) ClaudeTerracotta else AppColors.border.copy(alpha = 0.6f),
-        label = "optionBorder"
-    )
-    // inside semantics { } the name "selected" is the semantics property, not this parameter
-    val isSelected = selected
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        color = if (selected) ClaudeTerracotta.copy(alpha = 0.06f) else AppColors.card,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, borderColor),
-        modifier = Modifier.fillMaxWidth().semantics {
-            if (choice) {
-                this.selected = isSelected
-                role = Role.RadioButton
-            } else role = Role.Button
-        }
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background((if (selected) ClaudeTerracotta else AppColors.textSecondary).copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) ClaudeTerracotta else AppColors.textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                    if (tag != null) {
-                        Text(tag, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (selected) ClaudeTerracotta else AppColors.textSecondary)
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(description, fontSize = 12.5.sp, lineHeight = 17.sp, color = AppColors.textSecondary)
-                }
-                Spacer(modifier = Modifier.width(10.dp))
-                // selection mark
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (selected) Modifier.background(ClaudeTerracotta)
-                            else Modifier.border(1.5.dp, AppColors.border, CircleShape)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selected) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp)) // the card says "selected"
-                    }
-                }
-            }
-            extra()
         }
     }
 }

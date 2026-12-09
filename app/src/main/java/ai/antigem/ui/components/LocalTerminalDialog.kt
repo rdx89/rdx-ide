@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -513,9 +512,6 @@ fun LocalTerminalContent(
         }
     }
 
-    val statusBarHeightPx = WindowInsets.statusBars.getTop(density)
-    val statusBarHeightDp = with(density) { statusBarHeightPx.toDp() }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -641,6 +637,26 @@ fun LocalTerminalContent(
                 HorizontalDivider(color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.1f), thickness = 0.5.dp)
             }
 
+            if (hasSessionsDrawer) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Row(
+                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { drawerState.open() }, modifier = Modifier.weight(1f)) {
+                            Text(title, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { LocalTerminalManager.createNewSession(context) }) {
+                            Icon(Icons.Default.Add, contentDescription = L.common.rdxNewTerminal)
+                        }
+                        IconButton(onClick = { toggleKeyboard() }) {
+                            Icon(Icons.Default.Keyboard, contentDescription = L.common.rdxToggleKeyboard)
+                        }
+                    }
+                }
+                HorizontalDivider()
+            }
+
             // NATIVE TERMUX TERMINAL VIEW (Full Screen, spans from the very top pixel)
             Box(
                 modifier = Modifier
@@ -649,7 +665,7 @@ fun LocalTerminalContent(
                     // swipe right from the left edge: the sessions drawer (before the padding: the real screen edge)
                     .then(
                         if (hasSessionsDrawer) {
-                            Modifier.terminalDrawerEdgeSwipe(drawerState, drawerSwipeArea, statusBarHeightPx.toFloat())
+                            Modifier.terminalDrawerEdgeSwipe(drawerState, drawerSwipeArea, 0f)
                         } else Modifier
                     )
                     .clipToBounds()
@@ -662,7 +678,7 @@ fun LocalTerminalContent(
                     AndroidView(
                         factory = { ctx ->
                             TerminalView(ctx, null).apply {
-                                setTopPadding(if (customSession != null) 0 else statusBarHeightPx)
+                                setTopPadding(0)
                                 setTextSize(terminalTextSize)
                                 isFocusable = true
                                 isFocusableInTouchMode = true
@@ -850,7 +866,7 @@ fun LocalTerminalContent(
                             }
                         },
                         update = { tv ->
-                            tv.setTopPadding(if (customSession != null) 0 else statusBarHeightPx)
+                            tv.setTopPadding(0)
                             tv.setTextSize(terminalTextSize)
                             if (tv.currentSession != activeSession.terminalSession) {
                                 tv.attachSession(activeSession.terminalSession)
@@ -953,23 +969,6 @@ fun LocalTerminalContent(
                     }
                 }
             }
-        }
-
-        // FROSTED GLASS BLUR STATUS BAR OVERLAY (Only for full-screen standalone terminal dialog)
-        if (statusBarHeightDp > 0.dp && customSession == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(statusBarHeightDp + 6.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to ai.antigem.theme.AppColors.terminalBg.copy(alpha = 0.85f),
-                            0.7f to ai.antigem.theme.AppColors.terminalBg.copy(alpha = 0.53f),
-                            1.0f to ai.antigem.theme.AppColors.terminalBg.copy(alpha = 0f)
-                        )
-                    )
-            )
         }
 
         // DRAGGABLE FLOATING TAB PILL (Move anywhere on screen); can be turned off in Settings → Terminal

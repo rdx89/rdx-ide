@@ -26,8 +26,8 @@ object TermuxRelocation {
     const val TERMUX_PACKAGE = "com.termux"
 
     /**
-     * The release app's package name. A rootfs or backup made by it holds /data/data/ai.antigem paths instead of
-     * com.termux ones; a debug install (ai.antidev) rewrites those paths too ([relocateTree] with releasePaths).
+     * Legacy rootfs archives and backups may use /data/data/ai.antigem instead of com.termux.
+     * Keep matching that prefix when relocating them to the RDX IDE package.
      */
     private const val RELEASE_PACKAGE = "ai.antigem"
 

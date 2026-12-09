@@ -2,6 +2,8 @@ package ai.antigem.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
@@ -401,6 +403,7 @@ fun FloatingSwitcherWidget(
                 FloatingSwitcherItemButton(
                     icon = iconVector,
                     contentDescription = contentDesc,
+                    showLabel = isVertical,
                     isSelected = isSelected,
                     onClick = {
                         lastInteractionTimestamp = System.currentTimeMillis()
@@ -509,9 +512,9 @@ fun FloatingSwitcherWidget(
                 // Solid fill with a single shadow: a see-through fill let the shadow underneath show through as a
                 // second, smaller circle behind the arrow
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     shadowElevation = 8.dp
                 ) {
                     if (!isExpanded) {
@@ -521,7 +524,7 @@ fun FloatingSwitcherWidget(
                         // 44dp = same footprint as the expanded panel's arrow cell, so the pill doesn't shift on toggle.
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(12.dp))
                                 .indication(pillInteractionSource, ripple())
                                 .semantics {
                                     onClick(label = if (tapOpensOverview) L.components.floatingSwitcherWidget.openPageOverview else L.components.floatingSwitcherWidget.expandSwitcher) {
@@ -608,16 +611,19 @@ private fun FloatingSwitcherItemButton(
     icon: ImageVector,
     contentDescription: String,
     isSelected: Boolean,
+    showLabel: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
     Surface(
-        shape = CircleShape,
-        color = if (isSelected) ClaudeTerracotta.copy(alpha = 0.20f) else Color.Transparent,
-        border = if (isSelected) BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.5f)) else null,
+        shape = shape,
+        color = if (isSelected) colors.primaryContainer else Color.Transparent,
         modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
+            .width(if (showLabel) 116.dp else 36.dp)
+            .height(40.dp)
+            .clip(shape)
             // TalkBack: the page shown now reads "Selected"
             .semantics { selected = isSelected }
             .combinedClickable(
@@ -626,13 +632,28 @@ private fun FloatingSwitcherItemButton(
                 onClick = onClick
             )
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                modifier = Modifier.size(20.dp)
-            )
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (showLabel) Arrangement.Start else Arrangement.Center
+        ) {
+            val tint = if (isSelected) colors.onPrimaryContainer else colors.onSurface
+            if (showLabel) {
+                Box(Modifier.width(3.dp).height(20.dp).background(if (isSelected) colors.primary else Color.Transparent))
+                Spacer(Modifier.width(9.dp))
+            }
+            Icon(icon, contentDescription = if (showLabel) null else contentDescription, tint = tint, modifier = Modifier.size(18.dp))
+            if (showLabel) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    contentDescription,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = tint
+                )
+            }
         }
     }
 }

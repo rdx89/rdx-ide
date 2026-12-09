@@ -72,6 +72,8 @@ object ThemeExtras {
 
 /** The drawn wallpaper of the theme [id], or null when it has none. */
 private fun artOf(id: String): (DrawScope.() -> Unit)? = when (id) {
+    BuiltInThemes.DARK_DEFAULT -> DrawScope::rdxGlassDark
+    BuiltInThemes.LIGHT_DEFAULT -> DrawScope::rdxGlassLight
     // dark worlds
     "starry_night" -> DrawScope::starryNight
     "nebula" -> DrawScope::nebula

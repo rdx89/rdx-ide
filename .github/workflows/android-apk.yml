@@ -1,0 +1,97 @@
+name: Build RDX IDE APK
+
+on:
+  push:
+    branches: [rdx-ide-apk]
+  workflow_dispatch:
+
+concurrency:
+  group: rdx-ide-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source and TermuxAm
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: rdx-gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            rdx-gradle-${{ runner.os }}-
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: agy_ide_bridge/go.mod
+          cache-dependency-path: |
+            agy_ide_bridge/go.sum
+            netcap/go.sum
+
+      - name: Install Android SDK packages
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-36 platforms;android-37.1 build-tools;36.0.0
+
+      - name: Build the debug APK
+        env:
+          ORG_GRADLE_PROJECT_rdxRootfsGitHubRepo: ${{ vars.RDX_ROOTFS_GITHUB_REPO }}
+          ORG_GRADLE_PROJECT_rdxRootfsHuggingFaceDataset: ${{ vars.RDX_ROOTFS_HUGGING_FACE_DATASET }}
+        run: bash ./gradlew :app:assembleDebug --no-daemon --console=plain
+
+      - name: Verify the APK signature
+        run: |
+          apk=app/build/outputs/apk/debug/RDX-IDE-debug.apk
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          badging="$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk")"
+          grep -F "package: name='ai.rdx.ide'" <<< "$badging"
+          grep -Fx "application-label:'RDX IDE'" <<< "$badging"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RDX-IDE-debug
+          path: app/build/outputs/apk/debug/RDX-IDE-debug.apk
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/rdx-ide-apk'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get the verified APK
+        uses: actions/download-artifact@v4
+        with:
+          name: RDX-IDE-debug
+
+      - name: Publish the direct download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK_TAG: rdx-ide-debug-${{ github.run_id }}
+        run: |
+          gh release create "$APK_TAG" RDX-IDE-debug.apk \
+            --target "$GITHUB_SHA" --prerelease --title "RDX IDE Debug" \
+            --notes "Signature-verified Android debug build from GitHub Actions."
