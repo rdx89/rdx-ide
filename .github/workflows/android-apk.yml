@@ -1,0 +1,48 @@
+name: RDX IDE APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: agy_ide_bridge/go.mod
+          cache-dependency-path: |
+            agy_ide_bridge/go.sum
+            netcap/go.sum
+      - uses: android-actions/setup-android@v3
+      - name: Install Android platforms
+        run: sdkmanager 'platforms;android-37.1' 'platforms;android-36' 'build-tools;36.0.0' 'build-tools;37.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK
+        run: |
+          bash gradlew --no-daemon -Pchroot=false :app:assembleDebug
+          apk="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$apk"
+          cp "$apk" RDX-IDE-debug.apk
+          sha256sum RDX-IDE-debug.apk > RDX-IDE-debug.apk.sha256
+      - name: Publish GitHub prerelease
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "rdx-ide-debug-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            RDX-IDE-debug.apk RDX-IDE-debug.apk.sha256 \
+            --target "$GITHUB_SHA" --prerelease --title 'RDX IDE Debug' \
+            --notes "Android build from $GITHUB_SHA."

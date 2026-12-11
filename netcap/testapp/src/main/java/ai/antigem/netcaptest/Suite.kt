@@ -1,4 +1,4 @@
-package ai.antigem.netcaptest
+package com.rdxide.netcaptest
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
