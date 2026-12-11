@@ -1,8 +1,6 @@
 name: RDX IDE APK
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -26,9 +24,8 @@ jobs:
           cache-dependency-path: |
             agy_ide_bridge/go.sum
             netcap/go.sum
-      - uses: android-actions/setup-android@v3
       - name: Install Android platforms
-        run: sdkmanager 'platforms;android-37.1' 'platforms;android-36' 'build-tools;36.0.0' 'build-tools;37.0.0'
+        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'platforms;android-36' 'build-tools;36.0.0' 'build-tools;37.0.0'
       - uses: gradle/actions/setup-gradle@v4
       - name: Build APK
         run: |
